@@ -72,7 +72,7 @@ export default function App() {
       setChaos(ch);
       setError('');
     } catch (e) {
-      setError(`Backend connection error: ${e.message}. Ensure Spring Boot is running on port 8080.`);
+      setError(`Backend connection error: ${e.message}. Please try again.`);
     }
   };
 
@@ -243,7 +243,7 @@ export default function App() {
           <div className="brand-dot" />
           <div>
             <h1>OpsLedger</h1>
-            <span>Local Demo · Grounded Policy RAG · Deterministic Rules · Idempotent Actions</span>
+           <span>Grounded Policy RAG · Deterministic Rules · Idempotent Actions</span>
           </div>
         </div>
         <div className="topbar-controls">
