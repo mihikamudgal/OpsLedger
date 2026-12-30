@@ -12,7 +12,7 @@ import java.time.LocalDate;
     ) {
 
         public String citation() {
-            return "[" + documentId + " §" + sectionNumber + "]";
+            return "[" + documentId + ":S" + sectionNumber + "]";
         }
     }
 
