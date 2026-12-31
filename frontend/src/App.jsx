@@ -21,7 +21,6 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [chaos, setChaos] = useState({ enabled: false, maxRetries: 3 });
   const [chaosUpdating, setChaosUpdating] = useState(false);
-  const [resettingChaos, setResettingChaos] = useState(false);
 
   const [presets, setPresets] = useState([]);
   const [activePresetId, setActivePresetId] = useState(null);
@@ -88,19 +87,6 @@ export default function App() {
       setBannerError(`Failed to update Chaos Mode: ${err.message}`);
     } finally {
       setChaosUpdating(false);
-    }
-  };
-
-  const handleResetChaos = async () => {
-    setResettingChaos(true);
-    try {
-      const updated = await apiFetch('/api/chaos/reset-counters', { method: 'POST' });
-      setChaos(updated);
-      setBannerError('');
-    } catch (err) {
-      setBannerError(`Failed to reset chaos counters: ${err.message}`);
-    } finally {
-      setResettingChaos(false);
     }
   };
 
@@ -322,14 +308,11 @@ export default function App() {
           activePresetId={activePresetId}
           chaosEnabled={chaos.enabled}
           sending={sending}
-          resettingChaos={resettingChaos}
           onNewConversation={handleNewConversation}
           onSelectPreset={handleSelectPreset}
-          onResetChaos={handleResetChaos}
         />
 
         <ChatPanel
-          conversationId={conversationId}
           messages={messages}
           input={input}
           sending={sending}

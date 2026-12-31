@@ -10,7 +10,7 @@ export default function Header({ dbConnected, chaosEnabled, chaosUpdating, onTog
         </div>
         <div className="brand-text">
           <h1 className="brand-title">OpsLedger</h1>
-          <span className="brand-subtitle">AI Operations Workspace</span>
+          <span className="brand-subtitle">Workflows That Think</span>
         </div>
       </div>
 

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { Sparkles, ArrowUp, Loader2, ShieldAlert, RotateCcw, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
-import ExecutionTrace from './ExecutionTrace.jsx';
 import { fmtMoney, getStatusMeta, renderSafeMarkdown } from '../utils/format.jsx';
 
 function StatusIcon({ tone, status }) {
@@ -13,7 +12,6 @@ function StatusIcon({ tone, status }) {
 }
 
 export default function ChatPanel({
-  conversationId,
   messages,
   input,
   sending,
@@ -32,13 +30,7 @@ export default function ChatPanel({
   return (
     <section className="panel" aria-label="Multi-turn support agent workspace">
       <div className="panel-header">
-        <div>
-          <h2 className="panel-title">Support Agent</h2>
-          <div className="panel-sub">
-            <span>Policy-grounded · Multi-turn</span>
-            <span className="conv-id">{conversationId}</span>
-          </div>
-        </div>
+        <h2 className="panel-title">Support Agent</h2>
         {pendingProposal && pendingProposal.status === 'PENDING' && (
           <button
             type="button"
@@ -161,13 +153,6 @@ export default function ChatPanel({
                       </button>
                     </div>
                   )}
-
-                  <ExecutionTrace
-                    trace={m.trace}
-                    stepsUsed={m.stepsUsed}
-                    maxSteps={m.maxSteps}
-                    latencyMs={m.latencyMs}
-                  />
                 </div>
               </div>
             );

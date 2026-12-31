@@ -172,7 +172,6 @@ summary:focus-visible {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-secondary);
   margin-top: 2px;
 }
@@ -562,7 +561,7 @@ summary:focus-visible {
 
 /* Central Chat Panel */
 .panel-header {
-  padding: 14px 18px;
+  padding: 11px 18px;
   border-bottom: 1px solid var(--border-primary);
   display: flex;
   align-items: center;

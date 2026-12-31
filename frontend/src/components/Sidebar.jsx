@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, RotateCcw } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 function scenarioDotClass(id) {
   if (id === 'chaos-503' || id === 'chaos-timeout') return 'warning';
@@ -14,10 +14,8 @@ export default function Sidebar({
   activePresetId,
   chaosEnabled,
   sending,
-  resettingChaos,
   onNewConversation,
   onSelectPreset,
-  onResetChaos,
 }) {
   return (
     <aside className="panel sidebar" aria-label="Workspace controls and test scenarios">
@@ -60,24 +58,9 @@ export default function Sidebar({
         })}
       </div>
 
-      <div className="sidebar-divider" />
-
-      <div className="sidebar-controls">
-        <div className="section-label">System controls</div>
-        <button
-          type="button"
-          className="btn"
-          style={{ width: '100%' }}
-          disabled={resettingChaos}
-          onClick={onResetChaos}
-        >
-          <RotateCcw size={13} className={resettingChaos ? 'spin' : ''} />
-          {resettingChaos ? 'Resetting…' : 'Reset chaos counters'}
-        </button>
-        <div className="sidebar-footer">
-          <span>OpsLedger · Local workspace</span>
-          <span className="mono">{chaosEnabled ? 'CHAOS' : 'SAFE'}</span>
-        </div>
+      <div className="sidebar-footer">
+        <span>OpsLedger · Local workspace</span>
+        <span className="mono">{chaosEnabled ? 'CHAOS' : 'SAFE'}</span>
       </div>
     </aside>
   );
