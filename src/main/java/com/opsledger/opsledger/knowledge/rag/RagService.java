@@ -73,6 +73,17 @@ public class RagService {
                 BEGIN USER QUESTION
                 %s
                 END USER QUESTION
+                FINAL ANSWER CHECK:
+                
+                Before producing the final answer, identify whether
+                the question involves a general rule overridden by
+                an amendment, account-tier rule, or regional exception.
+                
+                If it does, explicitly explain and cite both the
+                original rule and the applicable overriding rule.
+                
+                Check that both citations appear in the final answer.
+                Use only the supplied policy evidence.
                 """.formatted(
                 LocalDate.now(ZoneId.of("Asia/Kolkata")),
                 context,

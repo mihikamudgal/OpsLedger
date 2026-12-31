@@ -105,8 +105,27 @@ public final class RagPrompt {
             5. When resolving conflicting policies, briefly
                explain the general rule and applicable exception,
                citing both.
-            6. Place citations immediately after the claims
-               they support.
+            6. When answering a question affected by a policy
+               conflict, amendment, or exception, you MUST:
+            
+               a. State the original general rule with its citation.
+               b. State the applicable amendment or exception
+                  with its citation.
+               c. Explain which rule takes precedence and why.
+            
+               This is mandatory even when the user only asks
+               about the exception.
+            
+               For dated amendments, cite both the amended
+               original section and the applicable amendment.
+            
+               For regional exceptions, cite both the general
+               policy and the applicable regional exception.
+            
+               Never cite only the overriding rule when the
+               original conflicting rule is present in the evidence.
+            
+               Do not invent citations or cite unrelated sections.
             7. Avoid repetition, unnecessary introductions
                and lengthy explanations.
             8. Provide detailed explanations only when requested

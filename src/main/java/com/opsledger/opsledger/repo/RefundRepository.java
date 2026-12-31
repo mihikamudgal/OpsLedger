@@ -14,8 +14,14 @@ public interface RefundRepository
 
     List<Refund> findByOrder_Id(String orderId);
 
+    @Query("""
+    SELECT r
+    FROM Refund r
+    JOIN FETCH r.order
+    WHERE r.idempotencyKey = :idempotencyKey
+    """)
     Optional<Refund> findByIdempotencyKey(
-            String idempotencyKey
+            @Param("idempotencyKey") String idempotencyKey
     );
 
     @Query("""

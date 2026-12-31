@@ -148,6 +148,8 @@ async function main() {
     const replay = await api(`/api/agent/proposals/${p.proposalId}/confirm`, 'POST', {
       conversationId: conv, idempotencyKey: p.idempotencyKey, humanConfirmed: true, chaosEnabledOverride: true,
     });
+    console.log("REPLAY HTTP STATUS:", replay.status);
+    console.log("REPLAY RESPONSE:", JSON.stringify(replay.json, null, 2));
     const ok = ex?.status === 'EXECUTED' && ex?.retries === 2
       && replay.json.execution?.status === 'ALREADY_EXECUTED_IDEMPOTENT'
       && replay.json.execution?.refundId === ex?.refundId;

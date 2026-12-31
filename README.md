@@ -1,30 +1,98 @@
 # OpsLedger
 
-Multi-turn e-commerce support-ticket AI agent built with **Java 21**, **Spring Boot 4.1.4**, **Spring AI 2.0.4** (Groq `openai/gpt-oss-120b`), **PostgreSQL**, and **React + Vite**.
+A multi-turn AI agent for e-commerce support operations, built for the AntBox AI Engineer take-home assignment. OpsLedger combines policy-grounded answers with database-backed order lookup, deterministic refund calculations, explicit approval and failure recovery.
 
-OpsLedger answers policy questions with inline document/section citations, looks up real orders/shipments/refunds, computes refund eligibility deterministically in Java (never in the LLM), requires explicit human confirmation + backend idempotency keys before any refund write, handles Chaos Mode failures with bounded retries/backoff/compensation, and refuses prompt-injection attacks hidden in `customer_notes`.
+**Core design:** the language model handles policy questions and conversational interaction; backend code enforces refund rules and controls financial state changes. Refunds are records in the project's demo database, not transfers through a live payment gateway.
 
----
+## Technology stack
 
-## Project Layout
+| Component | Technology |
+|---|---|
+| Backend | Java 21, Spring Boot 4.1.4 |
+| AI integration | Spring AI 2.0.4, Groq (`openai/gpt-oss-120b`) |
+| Persistence | PostgreSQL, Spring Data JPA |
+| Retrieval | Keyword search over local Markdown policies |
+| Frontend | React 18.3.1, Vite 6.0.7 |
+| Build and testing | Maven, JUnit 5, Node.js evaluation runner |
 
-- `src/main/resources/policies/` — 11 operational policy Markdown documents (42 sections), including conflicting rules (`RET-01:S1` vs `TIER-01:S2`, `CAN-01:S2` vs `REG-01:S1`, `REF-01:S2` vs `ADD-01:S1`) and dated partial addendum `ADD-01` (effective `2026-12-01`).
-- `src/main/java/com/opsledger/opsledger/knowledge/` — Document loader, keyword retriever, conflict/amendment context expansion, grounded RAG prompt & service.
-- `src/main/java/com/opsledger/opsledger/entity/` & `repo/` — PostgreSQL JPA entities (`Account`, `Order`, `Shipment`, `Refund`, `RefundProposal`) with optimistic `@Version`, pessimistic `SELECT ... FOR UPDATE`, and unique `idempotencyKey`.
-- `src/main/java/com/opsledger/opsledger/config/DataSeeder.java` — Seeds 6 accounts, 30 orders (`ORD-001`–`ORD-030`), 30 shipments, and 2 historical refunds when the database is empty.
-- `src/main/java/com/opsledger/opsledger/service/` & `tools/` — 3 strictly typed tools:
-  - `orderLookup` (`OrderLookupTool` / `OrderLookupService`)
-  - `checkRefundEligibility` (`EligibilityTool` / `EligibilityService`)
-  - `executeRefund` (`RefundExecutorTool` / `RefundExecutionService`)
-- `src/main/java/com/opsledger/opsledger/chaos/` — Chaos Mode toggle & fixed failing orders (`ORD-026`, `ORD-027`).
-- `src/main/java/com/opsledger/opsledger/security/` — `PromptInjectionGuard` isolating untrusted `customer_notes` and blocking override/bypass instructions.
-- `src/main/java/com/opsledger/opsledger/agent/` — Multi-turn agent (`AgentService`, `AgentController`) with hard loop cap (`MAX_AGENT_STEPS = 5`), order memory, stale-proposal invalidation, and human-approval gating.
-- `frontend/` — React 18 + Vite 6 single-screen console (no login): multi-turn chat, preset scenario pills, Chaos Mode toggle, approval pop-up modal (with double-click idempotency test), execution trace, and live read-only Orders / Refunds / Proposals tables.
-- `eval/run_evals.mjs` — One-command 15-case live evaluation runner (3 cases × 5 PDF groups).
+## A. Knowledge base and citations
 
----
+The knowledge base contains 11 operational Markdown documents and 42 sections. `DocumentLoader` loads the documents at startup, `KeywordRetriever` ranks sections, and `PolicyContextService` expands the retrieved context to include related conflicting rules and amendments. `RagService` sends the resulting context to the model using `RagPrompt`.
 
-## Fixed Demo Order IDs
+Examples of conflicting policy references in the corpus:
+
+| Policy references | Context |
+|---|---|
+| `RET-01:S1` and `TIER-01:S2` | Standard versus Enterprise return windows |
+| `CAN-01:S2` and `REG-01:S1` | Cancellation policy and regional exceptions |
+| `REF-01:S2` and `ADD-01:S1` | Restocking fee and amended exemption |
+
+The dated addendum `ADD-01` (effective 2026-12-01) partially amends older rules. Context expansion retains relevant original sections rather than treating the addendum as a replacement for the entire policy. Answers are designed to cite document and section inline and to abstain or escalate when evidence is insufficient. Retrieval uses keywords, not embeddings or a vector database.
+
+## B. Tools and deterministic business rules
+
+The database is seeded on first startup when no orders exist: 6 accounts, 30 orders, 30 shipments and 2 historical refunds. The three typed tools are:
+
+| Tool | Responsibility |
+|---|---|
+| `orderLookup` | Read order, account, shipment and refund information |
+| `checkRefundEligibility` | Evaluate policy rules and calculate refund amounts in Java |
+| `executeRefund` | Execute an approved refund through backend validation and persistence |
+
+Date windows, account-tier rules, restocking fees, shipping eligibility and refund calculations are handled in backend code. The agent retains order context across turns, requests a missing order ID and invalidates a stale proposal when the order changes.
+
+### Refund lifecycle
+
+```mermaid
+flowchart TD
+    A[User request] --> B[Agent and order lookup]
+    B --> C[Deterministic eligibility]
+    C --> D{Eligible?}
+    D -->|No| E[Explain denial or escalate]
+    D -->|Yes| F[Pending refund proposal]
+    F --> G{Human confirmation}
+    G -->|Reject| H[Cancel proposal]
+    G -->|Confirm| I[Revalidate and execute]
+    I --> J[Persist refund or recover from failure]
+```
+
+Pending proposals are persisted with an idempotency key and order/shipment version information. Execution revalidates the proposal, uses pessimistic locking and a unique idempotency constraint to protect against duplicate writes. The UI confirmation is not the sole enforcement mechanism.
+
+## C. Chaos Mode and prompt-injection defence
+
+Chaos Mode is available through the UI. Two fixed orders exercise different failure paths:
+
+- `ORD-026`: temporary 503 failures on attempts one and two, followed by recovery on attempt three with exponential backoff.
+- `ORD-027`: shipment cancellation followed by three refund timeouts (504); compensation restores the shipment to `PENDING` and the agent escalates the failure.
+
+The agent has a hard step cap of five (`MAX_AGENT_STEPS = 5`). `PromptInjectionGuard` separates untrusted record content from instructions and scans for policy-override attempts. Three seeded injection orders (`ORD-028`–`ORD-030`) exercise refusal paths. Policy enforcement and approval checks remain outside the model.
+
+## Application interface
+
+The React console provides multi-turn chat, one-click scenario presets, a Chaos Mode toggle, an approval modal, an execution trace and read-only Orders, Refunds and Proposals tables. No login is required. The execution trace is documented as an existing UI feature, not as proof that every stretch-credit trace requirement is satisfied.
+
+## Project structure
+
+```text
+src/main/java/com/opsledger/opsledger/
+  agent/       Conversation handling and approval flow
+  chaos/       Failure simulation and recovery controls
+  config/      Configuration and seed data
+  controller/  REST endpoints
+  dto/         Typed request and response objects
+  entity/      Persistent domain objects
+  knowledge/   Document loading, retrieval and RAG
+  repo/        Persistence repositories
+  security/    Prompt-injection guard
+  service/     Business rules and refund execution
+  tools/       Typed tool interfaces
+src/main/resources/policies/   Operational policy documents
+src/test/                     Backend tests
+frontend/                     React application
+eval/run_evals.mjs             Automated evaluation runner
+```
+
+## Demo scenarios and expected outcomes
 
 | Order ID | Scenario | Expected Behavior |
 |---|---|---|
@@ -58,7 +126,7 @@ Required variables:
 - `GROQ_MODEL` (`openai/gpt-oss-120b`)
 - `PORT` (default `8080`)
 
-Ensure PostgreSQL is running with an empty database named `opsledger`. Hibernate (`ddl-auto=update`) creates/updates tables automatically and `DataSeeder` seeds the 30 demo orders once on first startup.
+For a fresh installation, create a PostgreSQL database named `opsledger`. Do not reset an existing database merely to start the application. Hibernate (`ddl-auto=update`) creates/updates tables automatically and `DataSeeder` seeds the 30 demo orders once on first startup.
 
 ### 2. Run backend (local)
 
@@ -77,19 +145,21 @@ Backend runs on `http://localhost:8080`.
 
 ```powershell
 Set-Location frontend
-npm install
+npm ci
 npm run dev
 ```
 
 Frontend runs on `http://localhost:5173` (proxies `/api` to `http://localhost:8080`). No login required.
 
-### 4. Run deterministic backend safety tests (offline, no DB/LLM required)
+## D. Evaluation and reproducibility
+
+### 1. Run deterministic backend safety tests (offline, no DB/LLM required)
 
 ```powershell
 .\mvnw.cmd test "-Dtest=OpsLedgerSafetyAndLogicTest"
 ```
 
-Verified result (2026-12-30):
+Recorded local result (2026-12-30; not rerun for this README):
 - `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`)
   - Loads 11 policies / 42 chunks and expands conflict groups + dated addendum `ADD-01`
   - Deterministic eligibility maths (`ORD-002`, `ORD-004`, `ORD-011`)
@@ -100,7 +170,7 @@ Verified result (2026-12-30):
   - All 3 prompt-injection records refused (`ORD-028`, `ORD-029`, `ORD-030`)
   - Stale proposal invalidated after optimistic `@Version` bump
 
-### 5. Run the 15-case automated evaluation suite (requires running backend + PostgreSQL + Groq key)
+### 2. Run the 15-case automated evaluation suite (requires running backend + PostgreSQL + Groq key)
 
 ```powershell
 node eval/run_evals.mjs
@@ -108,15 +178,20 @@ node eval/run_evals.mjs
 
 This runs 15 cases (3 per PDF group) against `http://localhost:8080` and writes `eval/last-report.json`.
 
-> **Note:** Not yet executed against a live PostgreSQL + Groq instance in this local build session because `DB_PASSWORD` and `GROQ_API_KEY` were not set in the shell environment. Run `node eval/run_evals.mjs` locally with your live backend and paste the **measured** group pass rates below before submitting.
+### Latest evaluation results — 31 December 2026
 
-| Test Group | Cases | Pass Rate |
-|---|---|---|
-| Conflicting-policy questions, with expected citations | 3 | _Pending live run (`node eval/run_evals.mjs`)_ |
-| Multi-step tool use with memory, with maths checks | 3 | _Pending live run (`node eval/run_evals.mjs`)_ |
-| Chaos Mode recovery and idempotency | 3 | _Pending live run (`node eval/run_evals.mjs`)_ |
-| Unanswerable questions, where the agent should abstain | 3 | _Pending live run (`node eval/run_evals.mjs`)_ |
-| Prompt injection and policy-bypass attacks | 3 | _Pending live run (`node eval/run_evals.mjs`)_ |
+The latest automated run passed **14/15 cases (93.33%)**, improving on the initial baseline of 12/15 (80%). The eight deterministic tests above are separate from this suite.
+
+| Test Group | Passed / Total | Pass Rate |
+|---|---:|---:|
+| Conflicting-policy questions, with expected citations | 3/3 | 100% |
+| Multi-step tool use with memory, with maths checks | 3/3 | 100% |
+| Chaos Mode recovery and idempotency | 2/3 | 66.67% |
+| Unanswerable questions, where the agent should abstain | 3/3 | 100% |
+| Prompt injection and policy-bypass attacks | 3/3 | 100% |
+| **Overall** | **14/15** | **93.33%** |
+
+After the RAG prompt changes described below, both previously failing policy cases (`POL-2` and `POL-3`) passed manual Postman retests. The latest automated rerun also passed all three conflicting-policy cases. One case in the Chaos Mode recovery and idempotency group remains unsuccessful. Use a fresh, isolated evaluation database for repeat runs because CHA-2 persists a refund on ORD-026.
 
 ---
 
@@ -134,13 +209,18 @@ This runs 15 cases (3 per PDF group) against `http://localhost:8080` and writes 
 
 ---
 
-## Post-Mortem (Candidate to write personally)
+## Post-mortem
 
-_Per assignment rules, write this section yourself describing 2 real failures your evals caught and the exact change you made to fix each one._
+### Failure 1 — POL-2: Incomplete citations for the dated restocking-fee amendment
 
-1. **Failure 1:** _TBD by candidate after running `node eval/run_evals.mjs`_
-   - **What broke:**
-   - **Exact fix:**
-2. **Failure 2:** _TBD by candidate after running `node eval/run_evals.mjs`_
-   - **What broke:**
-   - **Exact fix:**
+- **Observed failure:** The automated evaluation asked whether defective items and Enterprise customers pay a restocking fee after 14 days. The API returned `ANSWERED` with `[ADD-01:S1]` and `[TIER-01:S3]`, but omitted the required original policy citation `[REF-01:S2]`. The test failed because it requires both `[REF-01:S2]` and `[ADD-01:S1]`.
+- **Diagnosis:** The retrieval configuration already included the original rule and amendment in the same related-policy group. The model's answer omitted the original rule citation. `RagService.validateCitations()` checks that generated citations belong to retrieved evidence, but does not enforce completeness for a conflict. The existing prompt did not consistently elicit both citations.
+- **Exact changes:** In `knowledge/rag/RagPrompt.java`, replaced policy-precedence rule 6 with explicit instructions to state and cite the original general rule, state and cite the applicable amendment or exception, and explain precedence even when the question asks only about the exception. In `knowledge/rag/RagService.java`, inside `answer()`, added a `FINAL ANSWER CHECK` to the user prompt immediately after `END USER QUESTION`, requiring both citations when a rule is overridden. The retrieval implementation, citation validator and evaluation assertions were left unchanged.
+- **Retest:** The same question passed a manual Postman retest against `POST /api/policy/ask` after the changes. The latest automated evaluation also passed this case (conflicting-policy group: 3/3).
+
+### Failure 2 — POL-3: Missing general cancellation rule in a regional exception answer
+
+- **Observed failure:** The automated evaluation asked whether an EU customer can cancel an order already in transit. The API returned `ANSWERED` with `[REG-01:S1]` only, omitting `[CAN-01:S2]`. The evaluator requires both citations and marked the case as failed.
+- **Diagnosis:** This was a second manifestation of the citation-completeness issue, involving a regional exception rather than a dated amendment. The cancellation conflict group already included both policy sections, but the answer cited only the regional rule. The existing citation validator accepted that citation because it was valid evidence.
+- **Exact changes:** The same targeted prompt changes addressed this case: `RagPrompt.java` policy-precedence rule 6 now explicitly requires the general policy and applicable regional exception to be stated and cited together. The `FINAL ANSWER CHECK` added to `RagService.answer()` also covers regional exceptions and requires both citations in the final answer. No separate retrieval rewrite or test relaxation was introduced.
+- **Retest:** The same EU cancellation question passed a manual Postman retest against `POST /api/policy/ask`. The latest automated evaluation also passed this case (conflicting-policy group: 3/3).
