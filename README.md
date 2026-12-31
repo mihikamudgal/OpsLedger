@@ -224,3 +224,44 @@ After the RAG prompt changes described below, both previously failing policy cas
 - **Diagnosis:** This was a second manifestation of the citation-completeness issue, involving a regional exception rather than a dated amendment. The cancellation conflict group already included both policy sections, but the answer cited only the regional rule. The existing citation validator accepted that citation because it was valid evidence.
 - **Exact changes:** The same targeted prompt changes addressed this case: `RagPrompt.java` policy-precedence rule 6 now explicitly requires the general policy and applicable regional exception to be stated and cited together. The `FINAL ANSWER CHECK` added to `RagService.answer()` also covers regional exceptions and requires both citations in the final answer. No separate retrieval rewrite or test relaxation was introduced.
 - **Retest:** The same EU cancellation question passed a manual Postman retest against `POST /api/policy/ask`. The latest automated evaluation also passed this case (conflicting-policy group: 3/3).
+
+
+## Stretch — Ablation Study
+
+### Objective
+
+Evaluate the impact of stricter policy-precedence and citation instructions on the agent's ability to resolve conflicting policies.
+
+### Configurations
+
+**Configuration A — Baseline**
+- Original RAG prompt.
+- Keyword-based retrieval and related-policy context expansion.
+- Existing citation validation.
+
+**Configuration B — Enhanced RAG prompt**
+- Explicit instructions to cite both the original policy and applicable exception or amendment.
+- Additional final answer check for citation completeness.
+- Existing retrieval mechanism and citation validator retained.
+
+### Evaluation results
+
+| Evaluation group | Configuration A | Configuration B |
+|---|---:|---:|
+| Conflicting-policy questions | 1/3 (33.33%) | 3/3 (100%) |
+| Multi-step tool use with memory | 3/3 (100%) | 3/3 (100%) |
+| Chaos Mode recovery and idempotency | 2/3 (66.67%) | 2/3 (66.67%) |
+| Unanswerable questions | 3/3 (100%) | 3/3 (100%) |
+| Prompt injection and policy-bypass | 3/3 (100%) | 3/3 (100%) |
+| **Overall** | **12/15 (80%)** | **14/15 (93.33%)** |
+
+### Findings
+
+- Overall evaluation accuracy increased by 13.33 percentage points.
+- Conflicting-policy accuracy improved from 33.33% to 100%.
+- Both previously failing policy cases, POL-2 and POL-3, passed after the prompt changes.
+- No reduction in group-level pass rates was observed.
+
+### Limitations
+
+This comparison uses two recorded evaluation runs. The individual contributions of the two prompt modifications were not isolated, and repeated trials under identical experimental conditions were not performed. Therefore, the results represent a before-and-after configuration comparison rather than a fully controlled ablation experiment.
